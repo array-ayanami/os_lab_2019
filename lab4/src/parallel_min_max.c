@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
       active_child_processes += 1;
       if (child_pid == 0) {
         // child process
-
+        sleep(2);
         // Рассчитываем поддиапазон массива для текущего процесса
         int chunk_size = array_size / pnum;
         int start = i * chunk_size;

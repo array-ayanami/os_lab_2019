@@ -72,7 +72,8 @@ int main(int argc, char **argv) {
       case 'a':
         destination = &array_size;
         provided = &have_array_size;
-        break;
+        break;gcc -Wall -Wextra -pthread factorial_mod.c -o factorial_mod
+./factorial_mod -k 10 --pnum=4 --mod=10
       default:
         fprintf(stderr,
                 "Usage: %s --threads_num num --seed num --array_size num\n",

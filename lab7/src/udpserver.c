@@ -7,50 +7,87 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <errno.h>
+#include <stdint.h>
 
-#define SERV_PORT 20001
-#define BUFSIZE 1024
-#define SADDR struct sockaddr
-#define SLEN sizeof(struct sockaddr_in)
+static void PrintUsage(const char *program) {
+  fprintf(stderr, "Usage: %s <port> <buffer-size>\n", program);
+}
 
-int main() {
+int main(int argc, char **argv) {
+  if (argc != 3) {
+    PrintUsage(argv[0]);
+    return 1;
+  }
+
+  char *port_end = NULL;
+  errno = 0;
+  unsigned long port_value = strtoul(argv[1], &port_end, 10);
+  if (errno != 0 || *argv[1] == '\0' || *port_end != '\0' ||
+      port_value == 0 || port_value > UINT16_MAX) {
+    fprintf(stderr, "Invalid port: %s\n", argv[1]);
+    return 1;
+  }
+
+  char *size_end = NULL;
+  errno = 0;
+  unsigned long size_value = strtoul(argv[2], &size_end, 10);
+  if (errno != 0 || *argv[2] == '\0' || *size_end != '\0' ||
+      size_value == 0 || size_value > SIZE_MAX) {
+    fprintf(stderr, "Invalid buffer size: %s\n", argv[2]);
+    return 1;
+  }
+
   int sockfd, n;
-  char mesg[BUFSIZE], ipadr[16];
+  char *mesg = malloc((size_t)size_value);
+  char ipadr[16];
   struct sockaddr_in servaddr;
   struct sockaddr_in cliaddr;
+  if (mesg == NULL) {
+    perror("malloc");
+    return 1;
+  }
 
   if ((sockfd = socket(AF_INET, SOCK_DGRAM, 0)) < 0) {
     perror("socket problem");
-    exit(1);
+    free(mesg);
+    return 1;
   }
 
-  memset(&servaddr, 0, SLEN);
+  memset(&servaddr, 0, sizeof(servaddr));
   servaddr.sin_family = AF_INET;
   servaddr.sin_addr.s_addr = htonl(INADDR_ANY);
-  servaddr.sin_port = htons(SERV_PORT);
+  servaddr.sin_port = htons((uint16_t)port_value);
 
-  if (bind(sockfd, (SADDR *)&servaddr, SLEN) < 0) {
+  if (bind(sockfd, (struct sockaddr *)&servaddr, sizeof(servaddr)) < 0) {
     perror("bind problem");
-    exit(1);
+    close(sockfd);
+    free(mesg);
+    return 1;
   }
   printf("SERVER starts...\n");
 
   while (1) {
-    unsigned int len = SLEN;
+    socklen_t len = sizeof(cliaddr);
 
-    if ((n = recvfrom(sockfd, mesg, BUFSIZE, 0, (SADDR *)&cliaddr, &len)) < 0) {
+    if ((n = recvfrom(sockfd, mesg, (size_t)size_value, 0,
+                      (struct sockaddr *)&cliaddr, &len)) < 0) {
       perror("recvfrom");
-      exit(1);
+      close(sockfd);
+      free(mesg);
+      return 1;
     }
-    mesg[n] = 0;
+    mesg[n < (ssize_t)size_value ? n : (ssize_t)size_value - 1] = '\0';
 
     printf("REQUEST %s      FROM %s : %d\n", mesg,
            inet_ntop(AF_INET, (void *)&cliaddr.sin_addr.s_addr, ipadr, 16),
            ntohs(cliaddr.sin_port));
 
-    if (sendto(sockfd, mesg, n, 0, (SADDR *)&cliaddr, len) < 0) {
+    if (sendto(sockfd, mesg, n, 0, (struct sockaddr *)&cliaddr, len) < 0) {
       perror("sendto");
-      exit(1);
+      close(sockfd);
+      free(mesg);
+      return 1;
     }
   }
 }
